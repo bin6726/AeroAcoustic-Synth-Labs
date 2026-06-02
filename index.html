@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AeroAcoustic Synth - AI Agent Flight Deck</title>
+    <!-- Load Chart.js Safely -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: #030712;
+            color: #f8fafc;
+            margin: 0;
+            padding: 24px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            max-width: 1300px;
+            width: 100%;
+            background: linear-gradient(145deg, #0b0f19, #05070f);
+            padding: 30px;
+            border-radius: 24px;
+            box-shadow: 0 0 50px rgba(0, 242, 254, 0.05), 0 20px 50px rgba(0,0,0,0.8);
+            border: 1px solid #1e293b;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px dashed #1e293b;
+            padding-bottom: 20px;
+            margin-bottom: 25px;
+        }
+        h1 { margin: 0; color: #00f2fe; font-size: 2.4rem; font-weight: 900; letter-spacing: -1px; text-shadow: 0 0 20px rgba(0,242,254,0.4); }
+        .subtitle { color: #94a3b8; font-size: 0.95rem; margin-top: 4px; }
+        
+        .dashboard-layout {
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 30px;
+        }
+        .panel {
+            background: rgba(11, 15, 25, 0.8);
+            padding: 24px;
+            border-radius: 16px;
+            border: 1px solid #334155;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        
+        .slider-group { position: relative; }
+        label { display: block; margin-bottom: 10px; font-weight: 700; color: #9d4edd; font-size: 0.85rem; letter-spacing: 1px; text-transform: uppercase; }
+        .value-display { float: right; color: #00f2fe; font-family: monospace; font-size: 1.1rem; font-weight: bold; text-shadow: 0 0 10px rgba(0,242,254,0.6); }
+        
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #090d16;
+            border-radius: 10px;
+            outline: none;
+            border: 1px solid #475569;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #00f2fe;
+            cursor: pointer;
+            box-shadow: 0 0 15px #00f2fe;
+        }
+
+        .agent-box {
+            background: rgba(9, 13, 22, 0.9);
+            border: 1px solid #9d4edd;
+            padding: 16px;
+            border-radius: 12px;
+            box-shadow: 0 0 15px rgba(157, 78, 221, 0.15);
+        }
+        .agent-input {
+            width: 100%;
+            padding: 10px;
+            background: #030712;
+            border: 1px solid #475569;
+            border-radius: 6px;
+            color: #f8fafc;
+            font-size: 0.9rem;
+            box-sizing: border-box;
+            margin-bottom: 10px;
+        }
+        .agent-input:focus { border-color: #00f2fe; outline: none; }
+        .agent-log {
+            font-family: monospace;
+            font-size: 0.75rem;
+            color: #a78bfa;
+            background: #05070f;
+            padding: 8px;
+            border-radius: 6px;
+            max-height: 120px;
+            overflow-y: auto;
+            border: 1px solid #1e293b;
+            margin-top: 8px;
+            white-space: pre-wrap;
+        }
+
+        .viewport-wrapper {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        #canvas-container {
+            width: 100%;
+            height: 340px;
+            background: #010206;
+            border-radius: 16px;
+            border: 2px solid #1e293b;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            perspective: 1000px;
+        }
+        
+        #chart-container {
+            width: 100%;
+            height: 160px;
+            background: #010206;
+            border-radius: 16px;
+            border: 2px solid #1e293b;
+            padding: 15px;
+            box-sizing: border-box;
+        }
+        
+        #blade-mesh {
+            width: 65px;
+            height: 200px;
+            background: linear-gradient(135deg, rgba(0,242,254,0.05), rgba(157,78,221,0.25));
+            border: 2px solid #00f2fe;
+            border-radius: 120px / 50px;
+            box-shadow: 0 0 40px rgba(0,242,254,0.3);
+            transform-style: preserve-3d;
+            animation: orbitAxis 5s linear infinite;
+            z-index: 5;
+        }
+        
+        @keyframes orbitAxis {
+            0% { transform: rotateY(0deg) rotateX(15deg) rotateZ(5deg); }
+            100% { transform: rotateY(360deg) rotateX(15deg) rotateZ(5deg); }
+        }
+
+        .wind-particle {
+            position: absolute;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #00f2fe, transparent);
+            opacity: 0.6;
+            width: 100px;
+            right: -120px;
+            pointer-events: none;
+        }
+
+        .sonic-ring {
+            position: absolute;
+            border: 2px dashed rgba(157,78,221,0.4);
+            border-radius: 50%;
+            pointer-events: none;
+            animation: sonarPulse 2.5s linear infinite;
+            z-index: 2;
+        }
+        @keyframes sonarPulse {
+            0% { width: 40px; height: 40px; opacity: 0.9; transform: rotateX(75deg); }
+            100% { width: 450px; height: 450px; opacity: 0; transform: rotateX(75deg); }
+        }
+
+        .telemetry-overlay {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(5, 7, 15, 0.85);
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid #334155;
+            backdrop-filter: blur(10px);
+            min-width: 200px;
+            z-index: 100;
+        }
+        .telemetry-title { font-size: 0.7rem; color: #94a3b8; letter-spacing: 1.5px; font-weight: 800;}
+        .telemetry-val { font-size: 1.8rem; font-weight: 900; font-family: monospace; margin: 2px 0 10px 0; }
+        
+        button {
+            width: 100%;
+            border: none;
+            padding: 12px;
+            font-size: 0.95rem;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .optimize-btn { background: linear-gradient(135deg, #ff007f, #9d4edd); color: white; box-shadow: 0 4px 15px rgba(255, 0, 127, 0.3); }
+        .agent-btn { background: linear-gradient(135deg, #9d4edd, #00f2fe); color: white; }
+        .audio-btn { background-color: #090d16; color: #00f2fe; width: auto; padding: 12px 24px; border: 2px solid #00f2fe; }
+        .audio-btn.playing { background-color: #ff007f; color: white; border-color: #ff007f; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <div>
+            <h1>🛸 AeroAcoustic Synth Labs</h1>
+            <div class="subtitle">Next-Gen Industrial Physics Surrogate & Interactive 3D Optimizer</div>
+        </div>
+        <button class="audio-btn" id="audioBtn" onclick="toggleAudio()">🔊 Boot Simulation Deck</button>
+    </div>
+
+    <div class="dashboard-layout">
+        <div class="panel">
+            <h3 style="margin-top:0; color:#f8fafc; border-bottom: 1px solid #334155; padding-bottom:8px; margin-bottom:5px;">🎛️ Flight Parameters</h3>
+            
+            <div class="slider-group">
+                <label>Profile Length <span class="value-display" id="lengthVal">0.50m</span></label>
+                <input type="range" id="length" min="0.1" max="1.0" step="0.01" value="0.5">
+            </div>
+            
+            <div class="slider-group">
+                <label>Profile Diameter <span class="value-display" id="diamVal">0.05m</span></label>
+                <input type="range" id="diameter" min="0.01" max="0.15" step="0.005" value="0.05">
+            </div>
+            
+            <div class="slider-group">
+                <label>Surface Curvature <span class="value-display" id="curveVal">0.50</span></label>
+                <input type="range" id="curvature" min="0.0" max="1.0" step="0.01" value="0.5">
+            </div>
+            
+            <div class="slider-group">
+                <label>Tunnel Wind Speed <span class="value-display" id="windVal">20.0 m/s</span></label>
+                <input type="range" id="wind" min="5.0" max="45.0" step="0.5" value="20">
+            </div>
+
+            <button class="optimize-btn" onclick="triggerOptimization()">🎯 Run Inverse AI Optimization</button>
+
+            <!-- 🤖 AUTONOMOUS AI AGENT CONSOLE INTERFACE -->
+            <div class="agent-box">
+                <label style="color: #00f2fe; margin-bottom: 5px;">🤖 Autonomous AI Agent Core</label>
+                <input type="text" id="agentPrompt" class="agent-input" placeholder="e.g., Design a safe blade for a storm">
+                <button class="agent-btn" onclick="triggerAgentAction()">⚡ Execute Agent Loop</button>
+                <div id="agentLog" class="agent-log">System: Agent idling... Waiting for operational input.</div>
+            </div>
+        </div>
+
+        <div class="viewport-wrapper">
+            <div id="canvas-container">
+                <div class="sonic-ring" style="animation-delay: 0s;"></div>
+                <div class="sonic-ring" style="animation-delay: 0.8s;"></div>
+                <div class="sonic-ring" style="animation-delay: 1.6s;"></div>
+
+                <div id="blade-mesh"></div>
+
+                <div class="telemetry-overlay">
+                    <div class="telemetry-title" style="color: #00f2fe;">AI RADAR FREQUENCY</div>
+                    <div class="telemetry-val" id="freqOutput" style="color: #00f2fe;">0.00 Hz</div>
+                    
+                    <div class="telemetry-title" style="color: #ff007f;">TURBULENT ACOUSTIC POWER</div>
+                    <div class="telemetry-val" id="dbOutput" style="color: #ff007f;">0.00 dB</div>
+                </div>
+            </div>
+
+            <div id="chart-container">
+                <canvas id="telemetryChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let globalWindSpeed = 20.0;
+    const container = document.getElementById("canvas-container");
+
+    // --- CHART.JS INITIALIZATION ---
+    const ctx = document.getElementById('telemetryChart').getContext('2d');
+    const maxDataPoints = 30;
+    const chartLabels = Array(maxDataPoints).fill('');
+    const frequencyData = Array(maxDataPoints).fill(0);
+    const dbData = Array(maxDataPoints).fill(0);
+
+    const telemetryChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: chartLabels,
+            datasets: [
+                { label: 'Frequency (Hz)', data: frequencyData, borderColor: '#00f2fe', borderWidth: 2, pointRadius: 0, tension: 0.3, yAxisID: 'y-freq' },
+                { label: 'Acoustic Volume (dB)', data: dbData, borderColor: '#ff007f', borderWidth: 2, pointRadius: 0, tension: 0.3, yAxisID: 'y-db' }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { display: false },
+                'y-freq': { type: 'linear', position: 'left', grid: { display: false }, ticks: { color: '#00f2fe' } },
+                'y-db': { type: 'linear', position: 'right', grid: { display: false }, ticks: { color: '#ff007f' } }
+            },
+            plugins: { legend: { labels: { color: '#f8fafc', font: { size: 10 } } } }
+        }
+    });
+
+    function updateChartData(newFreq, newDb) {
+        const freqDataset = telemetryChart.data.datasets[0].data;
+        const dbDataset = telemetryChart.data.datasets[1].data;
+        freqDataset.shift(); freqDataset.push(newFreq);
+        dbDataset.shift(); dbDataset.push(newDb);
+        telemetryChart.update('none');
+    }
+
+    // --- CONNECT WEBSOCKET ENGINE ---
+    const ws = new WebSocket("ws://127.0.0.1:8000/ws/simulate");
+    
+    ws.onopen = () => { console.log("🔌 Connected successfully!"); sendSliderData(); };
+    
+    ws.onmessage = (event) => {
+        const telemetry = JSON.parse(event.data);
+        document.getElementById("freqOutput").innerText = telemetry.frequency_hz.toFixed(2) + " Hz";
+        document.getElementById("dbOutput").innerText = telemetry.amplitude_db.toFixed(2) + " dB";
+        
+        updateChartData(telemetry.frequency_hz, telemetry.amplitude_db);
+        updateSynthesizer(telemetry.frequency_hz, telemetry.amplitude_db);
+    };
+
+    function sendSliderData() {
+        const payload = {
+            length_m: parseFloat(document.getElementById("length").value),
+            diameter_m: parseFloat(document.getElementById("diameter").value),
+            curvature_factor: parseFloat(document.getElementById("curvature").value),
+            wind_velocity_ms: parseFloat(document.getElementById("wind").value)
+        };
+        
+        document.getElementById("lengthVal").innerText = payload.length_m.toFixed(2) + "m";
+        document.getElementById("diamVal").innerText = payload.diameter_m.toFixed(3) + "m";
+        document.getElementById("curveVal").innerText = payload.curvature_factor.toFixed(2);
+        document.getElementById("windVal").innerText = payload.wind_velocity_ms.toFixed(1) + " m/s";
+
+        const blade = document.getElementById("blade-mesh");
+        if (blade) {
+            blade.style.height = (payload.length_m * 240) + "px";
+            blade.style.width = (payload.diameter_m * 750) + "px";
+        }
+        globalWindSpeed = payload.wind_velocity_ms;
+
+        if (ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify(payload)); }
+    }
+
+    document.getElementById("length").oninput = sendSliderData;
+    document.getElementById("diameter").oninput = sendSliderData;
+    document.getElementById("curvature").oninput = sendSliderData;
+    document.getElementById("wind").oninput = sendSliderData;
+
+    // --- WIND PARTICLES ---
+    function spawnWindParticle() {
+        if (!container) return;
+        const particle = document.createElement("div");
+        particle.classList.add("wind-particle");
+        let startY = Math.random() * 320; particle.style.top = startY + "px"; container.appendChild(particle);
+        let positionX = 100; 
+        function move() {
+            positionX -= (globalWindSpeed / 45.0) * 10 + 3; particle.style.right = (100 - positionX) + "%";
+            if (positionX > -40 && startY > 0 && startY < 340 && document.body.contains(particle)) { requestAnimationFrame(move); } else { particle.remove(); }
+        }
+        move();
+    }
+    setInterval(spawnWindParticle, 90);
+
+    // --- PROCEDURAL AUDIO SYNTHESIS ENGINE ---
+    let audioCtx = null, oscillator = null, gainNode = null, isAudioPlaying = false;
+    
+    function toggleAudio() {
+        if (!isAudioPlaying) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            oscillator = audioCtx.createOscillator(); 
+            gainNode = audioCtx.createGain();
+            
+            oscillator.type = 'sine'; 
+            oscillator.frequency.setValueAtTime(150, audioCtx.currentTime); 
+            gainNode.gain.setValueAtTime(0.001, audioCtx.currentTime);
+            
+            oscillator.connect(gainNode); 
+            gainNode.connect(audioCtx.destination); 
+            oscillator.start();
+            
+            document.getElementById("audioBtn").innerText = "🛑 Shutdown Flight Deck"; 
+            document.getElementById("audioBtn").classList.add("playing");
+            isAudioPlaying = true; 
+            sendSliderData();
+        } else {
+            if (oscillator) oscillator.stop(); 
+            if (audioCtx) audioCtx.close();
+            document.getElementById("audioBtn").innerText = "🔊 Boot Simulation Deck"; 
+            document.getElementById("audioBtn").classList.remove("playing");
+            isAudioPlaying = false;
+        }
+    }
+    
+    function updateSynthesizer(frequency, db) {
+        if (!isAudioPlaying || !oscillator || !gainNode) return;
+        // Map frequency directly to oscillator pitch with a safety multiplier/divider if needed
+        oscillator.frequency.setTargetAtTime(frequency, audioCtx.currentTime, 0.04);
+        // Map dB level to volume safely between 0.0 and 0.15 volume range
+        let vol = (db - 30) / (130 - 30); 
+        vol = Math.max(0, Math.min(1, vol)) * 0.12; 
+        gainNode.gain.setTargetAtTime(vol, audioCtx.currentTime, 0.04);
+    }
+
+    // --- OPTIMIZATION PASS ---
+    async function triggerOptimization() {
+        const payload = {
+            current_length_m: parseFloat(document.getElementById("length").value),
+            current_diameter_m: parseFloat(document.getElementById("diameter").value),
+            current_curvature_factor: parseFloat(document.getElementById("curvature").value),
+            wind_velocity_ms: parseFloat(document.getElementById("wind").value)
+        };
+        const response = await fetch("http://127.0.0.1:8000/api/optimize", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (result.status === "success") {
+            document.getElementById("length").value = result.optimized_length_m;
+            document.getElementById("diameter").value = result.optimized_diameter_m;
+            document.getElementById("curvature").value = result.optimized_curvature_factor;
+            sendSliderData();
+        }
+    }
+
+    // --- 🤖 AGENTIC INTERFACE INTERACTION ROUTINE ---
+    async function triggerAgentAction() {
+        const promptText = document.getElementById("agentPrompt").value;
+        const logBox = document.getElementById("agentLog");
+        if(!promptText) { logBox.innerText = "System: Please enter an operational instruction."; return; }
+        
+        logBox.innerText = "🤖 Agent: Thinking... Parsing prompt intent loop.";
+        
+        try {
+            const response = await fetch("http://127.0.0.1:8000/api/agent/run", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ prompt_intent: promptText })
+            });
+            const data = await response.json();
+            
+            const nicelyFormattedLogs = data.reasoning_log.replace(/ \| /g, '\n');
+            logBox.innerText = `[REASONING LOGS]:\n${nicelyFormattedLogs}\n\n[SAFETY AUDIT]:\n${data.safety_audit}`;
+            
+            document.getElementById("length").value = data.blueprint.length_m;
+            document.getElementById("diameter").value = data.blueprint.diameter_m;
+            document.getElementById("curvature").value = data.blueprint.curvature_factor;
+            document.getElementById("wind").value = data.blueprint.wind_velocity_ms;
+            
+            sendSliderData();
+            
+        } catch (err) {
+            logBox.innerText = "❌ Agent: Connection drop to AI command center.";
+            console.error(err);
+        }
+    }
+</script>
+</body>
+</html>
